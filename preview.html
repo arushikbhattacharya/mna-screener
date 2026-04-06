@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>M&A Deal Screener</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body {
+    font-family: -apple-system, BlinkMacSystemFont;
+    background: #f3f4f6;
+    margin: 0;
+    padding: 40px;
+}
+
+h1 {
+    margin-bottom: 10px;
+}
+
+.container {
+    max-width: 1100px;
+    margin: auto;
+}
+
+.card {
+    background: white;
+    padding: 20px;
+    margin-top: 20px;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+}
+
+input, button {
+    padding: 10px;
+    font-size: 14px;
+    margin-right: 10px;
+}
+
+button {
+    background: #2563eb;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #1e40af;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 15px;
+}
+
+th, td {
+    padding: 10px;
+    border-bottom: 1px solid #eee;
+    text-align: left;
+}
+
+.metric {
+    font-size: 20px;
+    font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+<h1>📊 M&A Deal Screener</h1>
+<p>Live financial data + synergy modeling</p>
+
+<div class="card">
+    <h3>Inputs</h3>
+    <input id="tickers" value="AAPL,MSFT,GOOGL,AMZN,META">
+    <button onclick="runAnalysis()">Run</button>
+</div>
+
+<div class="card">
+    <h3>Company Screening</h3>
+    <table id="table"></table>
+</div>
+
+<div class="card">
+    <h3>Synergy Analysis (Top Target)</h3>
+    <div id="synergy"></div>
+</div>
+
+<div class="card">
+    <h3>Growth vs Margin</h3>
+    <canvas id="chart"></canvas>
+</div>
+
+</div>
+
+<script>
+const API_KEY = "YOUR_FMP_API_KEY";
+
+async function fetchCompany(ticker) {
+    const profile = await fetch(
+        `https://financialmodelingprep.com/api/v3/profile/${ticker}?apikey=${API_KEY}`
+    ).then(res => res.json());
+
+    const fin = await fetch(
+        `https://financialmodelingprep.com/api/v3/income-statement/${ticker}?limit=2&apikey=${API_KEY}`
+    ).then(res => res.json());
+
+    let growth = 0;
+    if (fin.length > 1) {
+        growth = fin[0].revenue / fin[1].revenue - 1;
+    }
+
+    return {
+        name: profile[0].companyName,
+        revenue: fin[0].revenue,
+        growth: growth,
+        margin: fin[0].ebitda / fin[0].revenue
+    };
+}
+
+function renderTable(data) {
+    let html = `
+    <tr>
+        <th>Company</th>
+        <th>Growth</th>
+        <th>Margin</th>
+    </tr>`;
+
+    data.forEach(c => {
+        html += `
+        <tr>
+            <td>${c.name}</td>
+            <td>${(c.growth*100).toFixed(1)}%</td>
+            <td>${(c.margin*100).toFixed(1)}%</td>
+        </tr>`;
+    });
+
+    document.getElementById("table").innerHTML = html;
+}
+
+function renderChart(data) {
+    const ctx = document.getElementById('chart');
+
+    new Chart(ctx, {
+        type: 'scatter',
+        data: {
+            datasets: [{
+                label: 'Companies',
+                data: data.map(c => ({
+                    x: c.growth,
+                    y: c.margin
+                }))
+            }]
+        },
+        options: {
+            scales: {
+                x: { title: { display: true, text: 'Growth' }},
+                y: { title: { display: true, text: 'Margin' }}
+            }
+        }
+    });
+}
+
+function calcSynergies(revenue) {
+    const cost = revenue * 0.2 * 0.1;
+    const rev = revenue * 0.05;
+
+    return { cost, rev };
+}
+
+async function runAnalysis() {
+    const tickers = document.getElementById("tickers").value.split(",");
+
+    let data = [];
+
+    for (let t of tickers) {
+        const c = await fetchCompany(t.trim());
+        data.push(c);
+    }
+
+    renderTable(data);
+    renderChart(data);
+
+    const target = data[0];
+    const syn = calcSynergies(target.revenue);
+
+    document.getElementById("synergy").innerHTML = `
+        <div class="metric">Cost Synergies: $${syn.cost.toLocaleString()}</div>
+        <div class="metric">Revenue Synergies: $${syn.rev.toLocaleString()}</div>
+    `;
+}
+</script>
+
+</body>
+</html>
